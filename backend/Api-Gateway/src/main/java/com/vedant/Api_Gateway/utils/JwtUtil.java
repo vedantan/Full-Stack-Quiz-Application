@@ -24,7 +24,6 @@ public class JwtUtil {
 
     // ✅ Extract all claims
     private Claims extractClaims(String token) {
-        System.out.println("🔥 extractClaims HIT 🔥");
         return Jwts.parserBuilder()
                 .setSigningKey(getKey())
                 .build()

@@ -7,12 +7,14 @@ import QuizIcon from "@mui/icons-material/Quiz";
 import QuestionAnswerIcon from "@mui/icons-material/QuestionAnswer";
 import LanguageIcon from "@mui/icons-material/Language";
 import HouseIcon from "@mui/icons-material/House";
+import AdminPanelSettingsIcon from "@mui/icons-material/AdminPanelSettings";
 import { useTranslation } from "react-i18next";
 
 import Dropdown from "./Dropdown";
 import Button from "./Button"; 
 
 import { AuthContext } from "../context/AuthContext";
+import { isAdmin } from "../utils/roles";
 
 function Navbar() {
 
@@ -24,10 +26,11 @@ function Navbar() {
   const navItems = [
     { label: t("navbar.home"), path: "/", icon: <HouseIcon /> },
     { label: t("navbar.questions"), path: "/questions", icon: <QuestionAnswerIcon /> },
-    { label: t("navbar.addQuestion"), path: "/add-question", icon: <QuestionAnswerIcon /> },
+    { label: t("navbar.addQuestion"), path: "/add-question", icon: <QuestionAnswerIcon />, adminOnly: true },
     { label: t("navbar.quiz"), path: "/quiz", icon: <QuizIcon /> },
     { label: t("navbar.leaderboard"), path: "/leaderboard", icon: <LeaderboardIcon /> },
-  ];
+    { label: "Admin", path: "/admin", icon: <AdminPanelSettingsIcon />, adminOnly: true },
+  ].filter((item) => !item.adminOnly || isAdmin(user));
 
   const languageOptions = [
     { value: "en", label: "English" },

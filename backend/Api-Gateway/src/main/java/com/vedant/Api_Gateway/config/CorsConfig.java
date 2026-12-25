@@ -16,9 +16,9 @@ public class CorsConfig {
         CorsConfiguration config = new CorsConfiguration();
         config.addAllowedOrigin("http://localhost:5173");
         // Idempotency-Key must be allowed or the browser blocks the preflight for retry-safe POSTs
-        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Idempotency-Key"));
+        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Idempotency-Key", "X-Correlation-Id"));
         // let the browser JS read these response headers (replay marker + "try again shortly" hint)
-        config.setExposedHeaders(List.of("Idempotency-Replayed", "Retry-After"));
+        config.setExposedHeaders(List.of("Idempotency-Replayed", "Retry-After", "X-Correlation-Id"));
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
         config.setAllowCredentials(true);
 

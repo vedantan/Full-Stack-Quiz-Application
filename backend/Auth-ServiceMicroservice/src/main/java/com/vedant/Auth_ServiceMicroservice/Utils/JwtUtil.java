@@ -35,6 +35,19 @@ public class JwtUtil {
         return extractUsername(token).equals(username) && !isTokenExpired(token);
     }
 
+    public String extractRole(String token) {
+        return extractClaims(token).get("role", String.class);
+    }
+
+    /** True if the signature is valid and the token has not expired. */
+    public boolean isValid(String token) {
+        try {
+            return !isTokenExpired(token);
+        } catch (Exception e) { // bad signature, malformed, expired
+            return false;
+        }
+    }
+
     private Claims extractClaims(String token) {
         return Jwts.parser().setSigningKey(key).parseClaimsJws(token).getBody();
     }

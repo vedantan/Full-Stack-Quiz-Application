@@ -33,6 +33,8 @@ public class SecurityConfig {
 
                         // 🔥 ADMIN ONLY
                         .requestMatchers("/api/questions/admin/**").hasRole("ADMIN")
+                        // only admins add questions to the question bank
+                        .requestMatchers(HttpMethod.POST, "/api/questions/addQuestion").hasRole("ADMIN")
 
                         // 🔥 USER + ADMIN
                         .requestMatchers("/api/questions/**").hasAnyRole("USER", "ADMIN")

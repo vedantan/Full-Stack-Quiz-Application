@@ -38,4 +38,3 @@ public class CustomUserDetailsService implements UserDetailsService {
 //          'ROLE_ADMIN'
 //);
 //
-//System.out.println(passwordEncoder.encode("admin123"));

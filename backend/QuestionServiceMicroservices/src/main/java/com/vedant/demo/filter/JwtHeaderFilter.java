@@ -32,8 +32,6 @@ public class JwtHeaderFilter extends OncePerRequestFilter {
         String username = request.getHeader("X-User");
         String role = request.getHeader("X-Role");
 
-        System.out.println("X-User: " + request.getHeader("X-User"));
-        System.out.println("X-Role: " + request.getHeader("X-Role"));
 
         // ✅ 2. Skip if headers are missing
         if (username == null || role == null) {

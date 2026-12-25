@@ -1,4 +1,4 @@
-import ApiClient from "./apiClient"
+import ApiClient from "./ApiClient"
 
 
 export const generateToken = async (payload) => {

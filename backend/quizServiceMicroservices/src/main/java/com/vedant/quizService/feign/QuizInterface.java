@@ -22,6 +22,10 @@ public interface QuizInterface {
     @PostMapping("/api/questions/getQuestions")
     public ResponseEntity<List<QuizQuestionDTO>> getQuestionsfromId(@RequestBody List<Integer> questionIds);
 
+    /** Questions with right answers (internal endpoint, blocked at the gateway). */
+    @PostMapping("/api/questions/internal/answerKey")
+    List<com.vedant.quizService.Dto.AnswerKeyDto> getAnswerKey(@RequestBody List<Integer> questionIds);
+
     @PostMapping("/api/questions/getScore")
     public ResponseEntity<Integer> getScore(@RequestBody List<QuizResponseDto> responses);
 

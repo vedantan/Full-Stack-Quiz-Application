@@ -1,11 +1,12 @@
 package com.vedant.demo.controller;
+import com.vedant.demo.entity.PageDto;
 import com.vedant.demo.entity.Question;
+import com.vedant.demo.entity.QuestionAnswerDto;
 import com.vedant.demo.entity.QuizQuestionDTO;
 import com.vedant.demo.entity.QuizResponseDto;
 import com.vedant.demo.service.QuestionService;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.core.env.Environment;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
@@ -14,24 +15,33 @@ import java.util.List;
 @RequestMapping("api/questions")
 public class QuestionController {
 
+    /** Set by the API Gateway from the verified JWT. */
+    private static final String ROLE_HEADER = "X-Role";
+
     @Autowired
     private QuestionService questionService;
 
-    @Autowired
-    private Environment environment;
-
+    /** Question bank, one page at a time. The right answer is only included for admins. */
     @GetMapping("/allQuestions")
-    public ResponseEntity<List<Question>> getQuestions(){
-        return questionService.getAllQuestions();
+    public PageDto<QuestionAnswerDto> getQuestions(@RequestParam(defaultValue = "0") int page,
+                                                   @RequestParam(defaultValue = "10") int size,
+                                                   @RequestHeader(value = ROLE_HEADER, required = false) String role){
+        return questionService.getAllQuestions(page, size, isAdmin(role));
     }
-    //localhost:8080/questions/allQuestions
 
     @GetMapping("/category/{category}")
-    public ResponseEntity<List<Question>> getQuestionByCategory(@PathVariable String category){
-        System.out.println("inside category fetching");
-        return questionService.getByCategory(category);
+    public PageDto<QuestionAnswerDto> getQuestionByCategory(@PathVariable String category,
+                                                            @RequestParam(defaultValue = "0") int page,
+                                                            @RequestParam(defaultValue = "10") int size,
+                                                            @RequestHeader(value = ROLE_HEADER, required = false) String role){
+        return questionService.getByCategory(category, page, size, isAdmin(role));
     }
-    //localhost:8080/questions/category/Java
+
+    /** Distinct categories that have at least one question, sorted. */
+    @GetMapping("/categories")
+    public List<String> getCategories() {
+        return questionService.getCategories();
+    }
 
     @PostMapping("/addQuestion")
     public ResponseEntity<Question> addQuestion(@Valid @RequestBody Question q){
@@ -48,24 +58,25 @@ public class QuestionController {
 
     @PostMapping("/getQuestions")
     public ResponseEntity<List<QuizQuestionDTO>> getQuestionsfromId(@RequestBody List<Integer> questionIds){
-        System.out.println("running instance " + environment.getProperty("local.server.port"));
         return questionService.getQuestionsFromId(questionIds);
     }
-    //localhost:8080/questions/getQuestions
 
 
     @PostMapping("/getScore")
     public ResponseEntity<Integer> getScore(@RequestBody List<QuizResponseDto> responses){
         return questionService.getScore(responses);
     }
-    //localhost:8080/questions/getScore
-//    [
-//    { "id": 4, "response": "extends" },
-//    { "id": 16, "response": "HashSet" },
-//    { "id": 5, "response": "main()" },
-//    { "id": 2, "response": "extends" },
-//    { "id": 7, "response": "All of the above" }
-//    ]
 
+    /**
+     * Questions with their right answers, for scoring and the answer review in the quiz service.
+     * Internal: the API Gateway refuses /api/questions/internal/** so players cannot fetch answers.
+     */
+    @PostMapping("/internal/answerKey")
+    public List<QuestionAnswerDto> getAnswerKey(@RequestBody List<Integer> questionIds) {
+        return questionService.getAnswerKey(questionIds);
+    }
 
+    private static boolean isAdmin(String role) {
+        return "ROLE_ADMIN".equals(role);
+    }
 }

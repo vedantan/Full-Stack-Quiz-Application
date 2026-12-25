@@ -1,5 +1,6 @@
-import React, { useRef, useState } from "react";
-import { addQuestion } from "../services/QuestionApi";
+import React, { useEffect, useRef, useState } from "react";
+import { addQuestion, getCategories } from "../services/QuestionApi";
+import { apiErrorMessage } from "../services/QuizApi";
 import { generateIdempotencyKey } from "../services/idempotency";
 import { notify } from "../utils/Toast";
 import Input from "../components/Input";
@@ -11,7 +12,8 @@ import {
   CardContent,
   Typography,
   Grid,
-  Container
+  Container,
+  Chip
 } from "@mui/material";
 
 function AddQuestion() {
@@ -28,6 +30,12 @@ function AddQuestion() {
     difficultylevel: "",
     category: ""
   });
+
+  // existing categories, offered as one-click choices so the same category is not typed two ways
+  const [categories, setCategories] = useState([]);
+  useEffect(() => {
+    getCategories().then(setCategories).catch(() => setCategories([]));
+  }, []);
 
   const handleChange = (e) => {
     setQuestion({
@@ -49,9 +57,17 @@ function AddQuestion() {
       setErrors({});
       setShowForm(false);
     } catch (err) {
-      if (err.response && err.response.data) {
-        setErrors(err.response.data);
-        notify.error(err.response.data);
+      const data = err.response?.data;
+      const status = err.response?.status;
+      if (status === 400 && data && typeof data === "object" && !data.message) {
+        // validation errors: { fieldName: "message", ... } -> show under each field
+        setErrors(data);
+        notify.error("Please fix the highlighted fields");
+      } else if (status === 403) {
+        notify.error("Only admins can add questions");
+      } else if (status !== 503) { // 503 toast is shown by ApiClient
+        setErrors({});
+        notify.error(apiErrorMessage(err, "Could not add the question"));
       }
     }
   };
@@ -199,6 +215,19 @@ function AddQuestion() {
                     error={errors.category}
                     width="100%"
                   />
+                  {categories.length > 0 && (
+                    <Box sx={{ mt: 1, display: "flex", flexWrap: "wrap", gap: 0.5 }}>
+                      {categories.map((c) => (
+                        <Chip
+                          key={c}
+                          label={c}
+                          size="small"
+                          color={question.category === c ? "primary" : "default"}
+                          onClick={() => setQuestion({ ...question, category: c })}
+                        />
+                      ))}
+                    </Box>
+                  )}
                 </Grid>
 
               </Grid>

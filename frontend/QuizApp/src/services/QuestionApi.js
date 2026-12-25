@@ -1,12 +1,20 @@
-import ApiClient from "./apiClient"
+import ApiClient from "./ApiClient"
 
 
-export const getAllQuestions = () => {
-    return ApiClient.get(`/questions/allQuestions`);
+// Paged question bank: { content, page, size, totalElements, totalPages }.
+// rightAnswer is only filled in for admins.
+export const getAllQuestions = (page = 0, size = 10) => {
+    return ApiClient.get(`/questions/allQuestions`, { params: { page, size } });
 }
 
-export const getQuestionsByCategory = (category) => {
-    return ApiClient.get(`/questions/category/${category}`);
+export const getQuestionsByCategory = (category, page = 0, size = 10) => {
+    return ApiClient.get(`/questions/category/${encodeURIComponent(category)}`, { params: { page, size } });
+}
+
+// Categories that have at least one question
+export const getCategories = async () => {
+    const response = await ApiClient.get("/questions/categories");
+    return response.data;
 }
 
 // idempotencyKey (optional): pass the same key for every attempt of the same "add" action,

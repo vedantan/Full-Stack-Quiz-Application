@@ -15,6 +15,16 @@ public class Quiz {
     @ElementCollection
     private List<Integer> questionsIds;
 
+    /** Category the questions were drawn from (null for quizzes created before it was stored). */
+    private String category;
+
+    private java.time.Instant createdAt;
+
+    public String getCategory() { return category; }
+    public void setCategory(String category) { this.category = category; }
+    public java.time.Instant getCreatedAt() { return createdAt; }
+    public void setCreatedAt(java.time.Instant createdAt) { this.createdAt = createdAt; }
+
     public Integer getId() {
         return id;
     }

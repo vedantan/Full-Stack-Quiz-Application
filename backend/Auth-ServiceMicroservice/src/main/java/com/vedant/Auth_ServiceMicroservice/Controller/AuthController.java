@@ -33,8 +33,22 @@ public class AuthController {
     @Autowired
     private PasswordEncoder passwordEncoder;
 
+    /**
+     * Wrong username or wrong password -> 401 with one message, so the response does not reveal
+     * which usernames exist. (Before, a failed login surfaced as Spring's raw 401/403.)
+     */
+    @ExceptionHandler({org.springframework.security.core.AuthenticationException.class, java.util.NoSuchElementException.class})
+    public ResponseEntity<java.util.Map<String, Object>> handleLoginFailure(Exception ex) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .body(java.util.Map.of("status", 401, "message", "Invalid username or password"));
+    }
+
     @PostMapping("/login")
     public ResponseEntity<?> login(@RequestBody LoginRequestDto request){
+        if (request.getUsername() == null || request.getUsername().isBlank()
+                || request.getPassword() == null || request.getPassword().isEmpty()) {
+            return ResponseEntity.badRequest().body("Username and password are required");
+        }
         authenticationManager.authenticate(
                 new UsernamePasswordAuthenticationToken(
                         request.getUsername(),
@@ -81,8 +95,19 @@ public class AuthController {
 
 
 
+    /** Only an existing admin can create another admin (see SecurityConfig: /api/auth/admin/** needs ROLE_ADMIN). */
     @PostMapping("/admin/create")
     public ResponseEntity<?> createAdmin(@RequestBody SignupRequestDto request) {
+
+        if (request.getUsername() == null || request.getUsername().isBlank()) {
+            return ResponseEntity.badRequest().body("Username is required");
+        }
+        if (request.getPassword() == null || request.getPassword().length() < 8) {
+            return ResponseEntity.badRequest().body("Admin password must be at least 8 characters");
+        }
+        if (userRepository.findByUsername(request.getUsername()).isPresent()) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body("User already exists");
+        }
 
         User user = new User();
         user.setUsername(request.getUsername());

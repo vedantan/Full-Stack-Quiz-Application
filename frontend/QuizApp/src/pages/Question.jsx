@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from "react";
-import { toast } from "react-toastify";
 
 import {
     Container,
@@ -9,228 +8,194 @@ import {
     Grid,
     Divider,
     Chip,
-    Box
+    Box,
+    CircularProgress
 } from "@mui/material";
 
 import Dropdown from "../components/Dropdown";
-import { getQuestionsByCategory, getAllQuestions, generateQuestionListForQuiz, getQuestionsFromIds } from "../services/QuestionApi";
+import Pager from "../components/Pager";
+import {
+    getQuestionsByCategory,
+    getAllQuestions,
+    getCategories,
+    generateQuestionListForQuiz,
+    getQuestionsFromIds
+} from "../services/QuestionApi";
+import { apiErrorMessage } from "../services/QuizApi";
 import { notify } from "../utils/Toast";
+
+const PAGE_SIZE = 10;
 
 function Question() {
 
-    const [questions, setQuestions] = useState([]);
+    const [categories, setCategories] = useState([]);
     const [category, setCategory] = useState("");
-    const categories = ["Java", "Python"];
 
-    const [allQuestions, setAllQuestions] = useState([]);
+    // current page of the question bank: { content, page, totalPages, totalElements }
+    const [page, setPage] = useState(null);
+    const [pageNo, setPageNo] = useState(0);
+    const [loading, setLoading] = useState(true);
 
-    const [quizIds, setQuizIds] = useState([]);
     const [noOfQuestion, setNoOfQuestion] = useState(5);
     const [quizQuestions, setQuizQuestions] = useState([]);
 
-    //load quiz from ids generated via generateQuiz
-    const loadQuizQuestions = async (ids) => {
-        try {
-            const response = await getQuestionsFromIds(ids);
-            setQuizQuestions(response.data);
-        } catch (error) {
-            notify.error(`Error loading quiz questions ${error}`)
-        }
-    };
-
-    // Category Questions
+    // categories come from the questions that exist
     useEffect(() => {
-        if (!category) return;
-
-        const getQuestions = async () => {
-            try {
-                const response = await getQuestionsByCategory(category);
-                setQuestions(response.data);
-                notify.success(`Questions fetched for ${category} category`)
-            } catch (error) {
-                notify.error(`Error fetching questions: ${error}`)
-            }
-        };
-        getQuestions();
-    }, [category]);
-
-    // All Questions
-    useEffect(() => {
-        const seeQuestion = async () => {
-            try {
-                const response = await getAllQuestions();
-                setAllQuestions(response.data);
-                notify.success("All questions Fetched");
-            } catch (error) {
-                notify.error(`Error fetching List of All questions: ${error}`)
-            }
-        };
-        seeQuestion();
+        getCategories()
+            .then(setCategories)
+            .catch((error) => notify.error(apiErrorMessage(error, "Could not load categories")));
     }, []);
 
-    //generate Quiz returns list of random ids 
+    // one page of questions, all or of the chosen category
+    useEffect(() => {
+        let cancelled = false;
+        const load = async () => {
+            setLoading(true);
+            try {
+                const response = category
+                    ? await getQuestionsByCategory(category, pageNo, PAGE_SIZE)
+                    : await getAllQuestions(pageNo, PAGE_SIZE);
+                if (!cancelled) setPage(response.data);
+            } catch (error) {
+                if (!cancelled) notify.error(apiErrorMessage(error, "Error fetching questions"));
+            } finally {
+                if (!cancelled) setLoading(false);
+            }
+        };
+        load();
+        return () => { cancelled = true; };
+    }, [category, pageNo]);
+
+    const changeCategory = (value) => {
+        setCategory(value);
+        setPageNo(0);
+        setQuizQuestions([]);
+    };
+
+    // preview of a random quiz: ids from /generate, then the questions
     const generateQuiz = async () => {
         if (!category) {
             notify.warning("Please select category");
             return;
         }
         try {
-            const response = await generateQuestionListForQuiz(category, noOfQuestion);
-            const ids = response.data;
-            toast.success("Question List generated");
-            setQuizIds(ids);
-            // fetch questions using IDs
-            loadQuizQuestions(ids);
+            const ids = (await generateQuestionListForQuiz(category, noOfQuestion)).data;
+            if (!ids || ids.length === 0) {
+                notify.warning(`No questions in ${category}`);
+                return;
+            }
+            const questions = (await getQuestionsFromIds(ids)).data;
+            setQuizQuestions(questions);
+            notify.success(`Preview of ${questions.length} random questions`);
         } catch (error) {
-            console.error("Error generating quiz:", error);
+            notify.error(apiErrorMessage(error, "Error generating quiz"));
         }
     };
 
+    const questionCard = (q, showCategory) => (
+        <Card
+            elevation={2}
+            sx={{
+                borderRadius: 3,
+                width: "100%",
+                "&:hover": { transform: "scale(1.01)", transition: "0.2s" }
+            }}
+        >
+            <CardContent>
+                <Typography variant="h6" fontWeight="600" gutterBottom>
+                    {q.questionTitle}
+                </Typography>
+
+                <Divider sx={{ mb: 2 }} />
+
+                {[q.option1, q.option2, q.option3, q.option4].map((opt, i) => (
+                    <Typography
+                        key={i}
+                        sx={q.rightAnswer && opt === q.rightAnswer ? { color: "#15803d", fontWeight: 600 } : {}}
+                    >
+                        • {opt}{q.rightAnswer && opt === q.rightAnswer ? "  ✓" : ""}
+                    </Typography>
+                ))}
+
+                {showCategory && (
+                    <Box sx={{ mt: 2, display: "flex", gap: 1 }}>
+                        <Chip label={q.category || "General"} color="primary" size="small" />
+                        {q.difficultylevel && <Chip label={q.difficultylevel} size="small" variant="outlined" />}
+                    </Box>
+                )}
+            </CardContent>
+        </Card>
+    );
+
     return (
 
-        <Container maxWidth="md" sx={{ mt: 5 }}>
+        <Container maxWidth="md" sx={{ mt: 5, mb: 5 }}>
 
-            <Typography
-                variant="h4"
-                fontWeight="bold"
-                gutterBottom
-            >
+            <Typography variant="h4" fontWeight="bold" gutterBottom>
                 Question Bank
             </Typography>
 
-            <Typography
-                variant="body1"
-                sx={{ mb: 3, color: "gray" }}
-            >
+            <Typography variant="body1" sx={{ mb: 3, color: "gray" }}>
                 Browse all questions or filter by category
             </Typography>
 
-            <Box sx={{ mb: 4 }}>
+            <Box sx={{ mb: 2, display: "flex", alignItems: "center", gap: 2, flexWrap: "wrap" }}>
 
                 <Dropdown
                     options={categories}
                     value={category}
-                    onChange={setCategory}
-                    caption="Select Category:"
-                    placeholder="-- Select Category --"
-                    width={180}
+                    onChange={changeCategory}
+                    caption="Category"
+                    placeholder="All categories"
+                    width={200}
                     height={40}
                 />
 
+                <label>
+                    Number of questions:{" "}
+                    <input
+                        type="number"
+                        min={1}
+                        max={50}
+                        value={noOfQuestion}
+                        onChange={(e) => setNoOfQuestion(Math.min(50, Math.max(1, Number(e.target.value) || 1)))}
+                        style={{ width: "70px", height: "32px" }}
+                    />
+                </label>
+
+                <button onClick={generateQuiz}>Preview Random Quiz</button>
+                {quizQuestions.length > 0 && (
+                    <button onClick={() => setQuizQuestions([])}>Back to all questions</button>
+                )}
             </Box>
 
-            <Box sx={{ mt: 2 }}>
-
-                <button onClick={generateQuiz}>
-                    Generate Quiz
-                </button>
-
-            </Box>
-
-            {quizIds.length > 0 && (
+            {quizQuestions.length > 0 ? (
 
                 <Box sx={{ mt: 3 }}>
-
-                    <Typography variant="h6">
-                        Generated Question IDs
-                    </Typography>
-
-                    {quizIds.map((id) => (
-                        <Typography key={id}>
-                            Question ID: {id}
-                        </Typography>
-                    ))}
-
-                </Box>
-
-            )}
-
-            {quizQuestions.length > 0 && (
-
-                <Box sx={{ mt: 5 }}>
-
                     <Typography variant="h5" gutterBottom>
-                        Quiz Questions
+                        Random {category} Quiz Preview
                     </Typography>
-
-                    {quizQuestions.map((q) => (
-
-                        <Card key={q.id} sx={{ mb: 3 }}>
-
-                            <CardContent>
-
-                                <Typography variant="h6">
-                                    {q.questionTitle}
-                                </Typography>
-
-                                <Box sx={{ mt: 2 }}>
-
-                                    <Typography>• {q.option1}</Typography>
-                                    <Typography>• {q.option2}</Typography>
-                                    <Typography>• {q.option3}</Typography>
-                                    <Typography>• {q.option4}</Typography>
-
-                                </Box>
-
-                            </CardContent>
-
-                        </Card>
-
-                    ))}
-
+                    <Grid container spacing={3} direction="column">
+                        {quizQuestions.map((q) => (
+                            <Grid item xs={12} key={q.id}>{questionCard(q, false)}</Grid>
+                        ))}
+                    </Grid>
                 </Box>
 
+            ) : loading && !page ? (
+                <Box sx={{ textAlign: "center", mt: 4 }}><CircularProgress /></Box>
+            ) : page && page.content.length === 0 ? (
+                <Typography color="text.secondary" sx={{ mt: 3 }}>No questions found.</Typography>
+            ) : page && (
+                <>
+                    <Grid container spacing={3} direction="column" sx={{ opacity: loading ? 0.5 : 1 }}>
+                        {page.content.map((q) => (
+                            <Grid item xs={12} key={q.id}>{questionCard(q, true)}</Grid>
+                        ))}
+                    </Grid>
+                    <Pager page={page} onChange={setPageNo} label="questions" />
+                </>
             )}
-            {!(quizQuestions.length > 0) &&
-                <Grid container spacing={3} direction="column">
-
-                    {(category ? questions : allQuestions).map((q) => (
-
-                        <Grid item xs={12} key={q.id}>
-
-                            <Card
-                                elevation={2}
-                                sx={{
-                                    borderRadius: 3,
-                                    width: "100%",
-                                    "&:hover": {
-                                        transform: "scale(1.01)",
-                                        transition: "0.2s"
-                                    }
-                                }}
-                            >
-
-                                <CardContent>
-
-                                    <Typography
-                                        variant="h6"
-                                        fontWeight="600"
-                                        gutterBottom
-                                    >
-                                        {q.questionTitle}
-                                    </Typography>
-
-                                    <Divider sx={{ mb: 2 }} />
-
-                                    <Typography>• {q.option1}</Typography>
-                                    <Typography>• {q.option2}</Typography>
-                                    <Typography>• {q.option3}</Typography>
-                                    <Typography>• {q.option4}</Typography>
-
-                                    <Box sx={{ mt: 2 }}>
-                                        <Chip label={q.category || "General"} color="primary" size="small" />
-                                    </Box>
-
-                                </CardContent>
-
-                            </Card>
-
-                        </Grid>
-
-                    ))}
-
-                </Grid>
-            }
 
         </Container>
 

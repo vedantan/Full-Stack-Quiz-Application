@@ -1,4 +1,4 @@
-import React, { useContext, useMemo } from "react";
+import React, { useContext, useEffect, useMemo, useState } from "react";
 import {
   Container,
   Card,
@@ -17,6 +17,12 @@ import { useTranslation } from "react-i18next";
 
 import { AuthContext } from "../context/AuthContext";
 import { notify } from "../utils/Toast";
+import { getMyResults, getResultReview, apiErrorMessage } from "../services/QuizApi";
+import Pager from "../components/Pager";
+import AnswerReview from "../components/AnswerReview";
+import { Dialog, DialogTitle, DialogContent, DialogActions, CircularProgress } from "@mui/material";
+
+const HISTORY_PAGE_SIZE = 5;
 
 function formatDateTime(epochSeconds) {
   if (!epochSeconds) return "-";
@@ -30,6 +36,40 @@ function Profile() {
   const { user, token, logout } = useContext(AuthContext);
 
   const expText = useMemo(() => formatDateTime(user?.exp), [user?.exp]);
+
+  // paged attempt history: { content, page, totalPages, totalElements }
+  const [historyPage, setHistoryPage] = useState(null);
+  const [historyPageNo, setHistoryPageNo] = useState(0);
+  const [loadingResults, setLoadingResults] = useState(true);
+  const results = historyPage?.content || [];
+
+  useEffect(() => {
+    if (!token) return;
+    let cancelled = false;
+    setLoadingResults(true);
+    getMyResults(historyPageNo, HISTORY_PAGE_SIZE)
+      .then((p) => { if (!cancelled) setHistoryPage(p); })
+      .catch((error) => { if (!cancelled) notify.error(apiErrorMessage(error, "Could not load your quiz history")); })
+      .finally(() => { if (!cancelled) setLoadingResults(false); });
+    return () => { cancelled = true; };
+  }, [token, historyPageNo]);
+
+  // review dialog for one attempt
+  const [review, setReview] = useState(null); // SubmitResultDto with review
+  const [reviewLoading, setReviewLoading] = useState(false);
+
+  const openReview = async (resultId) => {
+    setReviewLoading(true);
+    setReview({ loading: true });
+    try {
+      setReview(await getResultReview(resultId));
+    } catch (error) {
+      setReview(null);
+      notify.error(apiErrorMessage(error, "Could not load the review"));
+    } finally {
+      setReviewLoading(false);
+    }
+  };
 
   const handleLogout = () => {
     logout();
@@ -163,6 +203,68 @@ function Profile() {
               </CardContent>
             </Card>
           </Box>
+
+          {/* ---------------- quiz history ---------------- */}
+          <Divider sx={{ my: 3 }} />
+          <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
+            <Typography variant="h6" fontWeight={700}>My Quiz History</Typography>
+            {historyPage && historyPage.totalElements > 0 && (
+              <Typography variant="body2" color="text.secondary">
+                {historyPage.totalElements} {historyPage.totalElements === 1 ? "attempt" : "attempts"}
+              </Typography>
+            )}
+          </Stack>
+
+          {loadingResults && !historyPage ? (
+            <Typography color="text.secondary">Loading...</Typography>
+          ) : results.length === 0 ? (
+            <Stack direction="row" spacing={2} alignItems="center">
+              <Typography color="text.secondary">You haven't played any quiz yet.</Typography>
+              <MuiButton variant="contained" size="small" onClick={() => navigate("/quiz")}>Play a Quiz</MuiButton>
+            </Stack>
+          ) : (
+            <Stack spacing={1.5} sx={{ opacity: loadingResults ? 0.5 : 1 }}>
+              {results.map((r) => (
+                <Card key={r.resultId} variant="outlined" sx={{ borderRadius: 2 }}>
+                  <CardContent sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", py: "12px !important" }}>
+                    <Box>
+                      <Typography fontWeight={600}>{r.quizTitle || `Quiz #${r.quizId}`}</Typography>
+                      <Typography variant="body2" color="text.secondary">
+                        {r.submittedAt ? new Date(r.submittedAt).toLocaleString() : "-"}
+                      </Typography>
+                    </Box>
+                    <Stack direction="row" spacing={2} alignItems="center">
+                      <Typography variant="h6" fontWeight={700}>
+                        {r.score} / {r.total}
+                      </Typography>
+                      <MuiButton variant="outlined" size="small" onClick={() => openReview(r.resultId)}>
+                        Review
+                      </MuiButton>
+                    </Stack>
+                  </CardContent>
+                </Card>
+              ))}
+            </Stack>
+          )}
+          <Pager page={historyPage} onChange={setHistoryPageNo} label="attempts" />
+
+          <Dialog open={!!review} onClose={() => setReview(null)} maxWidth="md" fullWidth>
+            <DialogTitle>
+              {review && !review.loading
+                ? `${review.quizTitle || "Quiz #" + review.quizId} · ${review.score} / ${review.total}`
+                : "Loading review..."}
+            </DialogTitle>
+            <DialogContent dividers>
+              {reviewLoading || review?.loading ? (
+                <CircularProgress />
+              ) : (
+                review && <AnswerReview review={review.review} />
+              )}
+            </DialogContent>
+            <DialogActions>
+              <MuiButton onClick={() => setReview(null)}>Close</MuiButton>
+            </DialogActions>
+          </Dialog>
         </CardContent>
       </Card>
     </Container>

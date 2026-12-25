@@ -4,6 +4,7 @@ import { notify } from "../utils/Toast";
 import Input from "../components/Input";
 import Button from "../components/Button";
 import { generateToken } from "../services/AuthApi";
+import { apiErrorMessage } from "../services/QuizApi";
 import { useNavigate } from "react-router-dom";
 import { AuthContext } from "../context/AuthContext";
 
@@ -26,14 +27,16 @@ function Login() {
             navigate("/");
             notify.success("User Logged in Successfully");
         } catch (error) {
-            if (error.response?.status === 404) {
-                notify.error("User not found");
+            const status = error.response?.status;
+            if (status === 401 || status === 403 || status === 404) {
+                // the server deliberately does not say whether the username or the password was wrong
+                notify.error("Invalid username or password");
             }
-            else if (error.response?.status === 401) {
-                notify.error("Invalid password");
+            else if (status === 503) {
+                // ApiClient already shows the "service unavailable" toast
             }
             else {
-                notify.error("Login failed");
+                notify.error(apiErrorMessage(error, "Login failed"));
             }
         }
 

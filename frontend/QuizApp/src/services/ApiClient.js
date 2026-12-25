@@ -1,4 +1,5 @@
 import axios from "axios";
+import { toast } from "react-toastify";
 import { attachIdempotencyKey, shouldRetry, retryDelayMs } from "./idempotency";
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "";
 
@@ -24,7 +25,9 @@ ApiClient.interceptors.request.use((config) => {
 ApiClient.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response && error.response.status === 401) {
+    // Expired/invalid session -> back to login. Not for the login/signup calls themselves:
+    // a wrong password there must show an error, not reload the page.
+    if (error.response && error.response.status === 401 && !(error.config?.url || "").includes("/auth/")) {
       localStorage.removeItem("token");
       window.location.href = "/login";
     }
@@ -39,6 +42,15 @@ ApiClient.interceptors.response.use(
       );
     }
 
+    // Backend circuit breaker / fallback answered: show its message once (toastId dedupes)
+    if (error.response && error.response.status === 503) {
+      const data = error.response.data;
+      const message =
+        (data && typeof data === "object" && data.message) ||
+        "Service temporarily unavailable. Please try again shortly.";
+      toast.warning(message, { toastId: "service-unavailable" });
+    }
+
     return Promise.reject(error);
 
   }
@@ -46,34 +58,3 @@ ApiClient.interceptors.response.use(
 );
 
 export default ApiClient;
-
-
-// export async function fetchData(endpoint, params = {}) {
-//   try {
-//     const url = `${API_BASE_URL}${endpoint}`;
-//     const response = await axios.get(url, {
-//       params: params
-//     });
-
-//     return response.data;
-
-//   } catch (error) {
-//     console.error("API Error:", error);
-//     return null;
-//   }
-// }
-
-
-// export async function postData(endpoint, data = {}) {
-//   try {
-//     const url = `${API_BASE_URL}${endpoint}`;
-
-//     const response = await axios.post(url, data);
-
-//     return response.data;
-
-//   } catch (error) {
-//     console.error("API Error:", error);
-//     return null;
-//   }
-// }

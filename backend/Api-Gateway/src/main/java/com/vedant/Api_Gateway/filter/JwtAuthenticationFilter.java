@@ -1,88 +1,3 @@
-//package com.vedant.Api_Gateway.filter;
-//
-//import com.vedant.Api_Gateway.utils.JwtUtil;
-//import org.springframework.beans.factory.annotation.Autowired;
-//import org.springframework.cloud.gateway.filter.GatewayFilterChain;
-//import org.springframework.cloud.gateway.filter.GlobalFilter;
-//import org.springframework.core.annotation.Order;
-//import org.springframework.core.io.buffer.DataBuffer;
-//import org.springframework.http.HttpMethod;
-//import org.springframework.http.HttpStatus;
-//import org.springframework.http.server.reactive.ServerHttpRequest;
-//import org.springframework.stereotype.Component;
-//import org.springframework.web.server.ServerWebExchange;
-//import reactor.core.publisher.Mono;
-//import org.springframework.http.HttpHeaders;
-//
-//
-//import java.nio.charset.StandardCharsets;
-//
-//@Component
-//@Order(-1)
-//public class JwtAuthenticationFilter implements GlobalFilter {
-//
-//    @Autowired
-//    private JwtUtil jwtUtil;
-//
-//
-//    @Override
-//    public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
-//
-//        if (exchange.getRequest().getMethod() == HttpMethod.OPTIONS) {
-//            return chain.filter(exchange);
-//        }
-//
-//        String path = exchange.getRequest().getURI().getPath();
-//
-//        if (path.contains("/api/auth")) {
-//            return chain.filter(exchange);
-//        }
-//
-//        String authHeader = exchange.getRequest().getHeaders().getFirst("Authorization");
-//
-//        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
-//            return onError(exchange, "Missing Authorization Header", HttpStatus.UNAUTHORIZED);
-//        }
-//
-//        String token = authHeader.substring(7);
-//
-//        if (!jwtUtil.validateToken(token)) {
-//            return onError(exchange, "Invalid Token", HttpStatus.UNAUTHORIZED);
-//        }
-//
-//        String username = jwtUtil.extractUsername(token);
-//        String role = jwtUtil.extractRole(token);
-//        System.out.println("Incoming Headers: " + exchange.getRequest().getHeaders());
-//
-//        ServerHttpRequest mutatedRequest = exchange.getRequest()
-//                .mutate()
-//                .headers(headers -> {
-//                    headers.add("X-User-Name", username);
-//                    headers.add("X-User-Role", role);
-//                })
-//                .build();
-//
-//        ServerWebExchange mutatedExchange = exchange.mutate()
-//                .request(mutatedRequest)
-//                .build();
-//
-//        return chain.filter(mutatedExchange);
-//    }
-//
-//    // ✅ Common error response method
-//    private Mono<Void> onError(ServerWebExchange exchange, String err, HttpStatus status) {
-//
-//        exchange.getResponse().setStatusCode(status);
-//
-//        byte[] bytes = err.getBytes(StandardCharsets.UTF_8);
-//        DataBuffer buffer = exchange.getResponse().bufferFactory().wrap(bytes);
-//
-//        return exchange.getResponse().writeWith(Mono.just(buffer));
-//    }
-//
-//}
-
-
 package com.vedant.Api_Gateway.filter;
 
 import com.vedant.Api_Gateway.utils.JwtUtil;
@@ -106,57 +21,83 @@ import java.nio.charset.StandardCharsets;
 @Order(-1)
 public class JwtAuthenticationFilter implements GlobalFilter {
 
+    private static final String USER_HEADER = "X-User";
+    private static final String ROLE_HEADER = "X-Role";
+    private static final java.util.Set<String> PUBLIC_PATHS = java.util.Set.of(
+            "/api/auth/login",
+            "/api/auth/signup"
+    );
+
     @Autowired
     private JwtUtil jwtUtil;
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
 
-        if (exchange.getRequest().getMethod() == HttpMethod.OPTIONS) {
-            return chain.filter(exchange);
+        // Never trust identity headers sent by the client: the services believe X-User / X-Role,
+        // so a client could otherwise send "X-Role: ROLE_ADMIN" itself. Strip them on every request.
+        ServerWebExchange cleaned = exchange.mutate()
+                .request(WritableHeaders.edit(exchange.getRequest(), h -> {
+                    h.remove(USER_HEADER);
+                    h.remove(ROLE_HEADER);
+                }))
+                .build();
+
+        if (cleaned.getRequest().getMethod() == HttpMethod.OPTIONS) {
+            return chain.filter(cleaned);
         }
 
-        String path = exchange.getRequest().getURI().getPath();
+        String path = cleaned.getRequest().getURI().getPath();
 
-        if (path.contains("/api/auth")) {
-            return chain.filter(exchange);
+        // Service-to-service endpoints (e.g. the answer key) are never reachable from outside.
+        if (path.contains("/internal/")) {
+            return onError(cleaned, "Not found", HttpStatus.NOT_FOUND);
         }
 
-        String authHeader = exchange.getRequest().getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
+        // Only login and signup are public. Other /api/auth paths (admin/**, users) need a token.
+        if (PUBLIC_PATHS.contains(path)) {
+            return chain.filter(cleaned);
+        }
+
+        String authHeader = cleaned.getRequest().getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
 
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
-            return onError(exchange, "Missing Authorization Header", HttpStatus.UNAUTHORIZED);
+            return onError(cleaned, "Missing Authorization Header", HttpStatus.UNAUTHORIZED);
         }
 
         String token = authHeader.substring(7);
 
-        if (!jwtUtil.validateToken(token)) {
-            return onError(exchange, "Invalid Token", HttpStatus.UNAUTHORIZED);
+        String username;
+        String role;
+        try {
+            if (!jwtUtil.validateToken(token)) {
+                return onError(cleaned, "Invalid Token", HttpStatus.UNAUTHORIZED);
+            }
+            username = jwtUtil.extractUsername(token);
+            role = jwtUtil.extractRole(token);
+        } catch (Exception e) { // malformed / bad signature / expired
+            return onError(cleaned, "Invalid Token", HttpStatus.UNAUTHORIZED);
         }
 
-        String username = jwtUtil.extractUsername(token);
-        String role = jwtUtil.extractRole(token);
-
-        System.out.println("Incoming Headers: " + exchange.getRequest().getHeaders());
-
-        ServerHttpRequest mutatedRequest = new ServerHttpRequestDecorator(exchange.getRequest()) {
+        ServerHttpRequest mutatedRequest = new ServerHttpRequestDecorator(cleaned.getRequest()) {
             @Override
             public HttpHeaders getHeaders() {
                 HttpHeaders headers = new HttpHeaders();
                 headers.putAll(super.getHeaders());
 
-                // ✅ FORWARD ORIGINAL TOKEN
                 headers.set(HttpHeaders.AUTHORIZATION, authHeader);
 
-                // ✅ SAFE — this is a NEW mutable object
-                headers.add("X-User", username);
-                headers.add("X-Role", role);
+                // set (not add): exactly one value, taken from the verified token
+                headers.set(USER_HEADER, username);
+                if (role != null) {
+                    headers.set(ROLE_HEADER, role);
+                }
 
                 return headers;
             }
         };
 
-        ServerWebExchange mutatedExchange = exchange.mutate()
+        ServerWebExchange mutatedExchange = cleaned.mutate()
                 .request(mutatedRequest)
                 .build();
 

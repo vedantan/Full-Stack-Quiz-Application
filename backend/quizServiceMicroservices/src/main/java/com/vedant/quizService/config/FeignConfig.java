@@ -17,6 +17,12 @@ public class FeignConfig {
     public RequestInterceptor requestInterceptor() {
         return requestTemplate -> {
 
+            // pass the correlation ID on, so the called service logs under the same ID
+            String correlationId = org.slf4j.MDC.get(com.vedant.quizService.logging.CorrelationIdFilter.MDC_KEY);
+            if (correlationId != null) {
+                requestTemplate.header(com.vedant.quizService.logging.CorrelationIdFilter.HEADER, correlationId);
+            }
+
             ServletRequestAttributes attributes =
                     (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
 

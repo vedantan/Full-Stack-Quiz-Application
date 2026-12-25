@@ -30,10 +30,13 @@ public class SecurityConfig {
                         // ✅ allow preflight requests
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
 
-                        .requestMatchers("/api/quiz/leaderboard").permitAll()
+                        // circuit breaker / retry state (not routed through the gateway)
+                        .requestMatchers("/actuator/health", "/actuator/circuitbreakers", "/actuator/circuitbreakerevents", "/actuator/retries").permitAll()
 
                         // 🔥 ADMIN ONLY
                         .requestMatchers("/api/quiz/admin/**").hasRole("ADMIN")
+                        // only admins create quizzes
+                        .requestMatchers(HttpMethod.POST, "/api/quiz/create").hasRole("ADMIN")
 
                         // 🔥 USER + ADMIN
                         .requestMatchers("/api/quiz/**").hasAnyRole("USER", "ADMIN")

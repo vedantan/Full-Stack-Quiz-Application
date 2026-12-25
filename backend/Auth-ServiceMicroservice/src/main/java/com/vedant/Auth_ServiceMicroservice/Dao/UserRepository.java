@@ -10,4 +10,11 @@ public interface UserRepository extends JpaRepository<User, Integer> {
 
     Optional<User> findByUsername(String username);
 
+    boolean existsByRole(String role);
+
+    long countByRole(String role);
+
+    org.springframework.data.domain.Page<User> findByUsernameContainingIgnoreCase(
+            String username, org.springframework.data.domain.Pageable pageable);
+
 }

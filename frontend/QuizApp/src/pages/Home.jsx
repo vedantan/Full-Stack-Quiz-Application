@@ -1,9 +1,12 @@
-import React from "react";
+import React, { useContext } from "react";
 import { useNavigate } from "react-router-dom";
+import { AuthContext } from "../context/AuthContext";
+import { isAdmin } from "../utils/roles";
 
 function Home() {
 
   const navigate = useNavigate();
+  const { user } = useContext(AuthContext);
 
   return (
 
@@ -24,10 +27,26 @@ function Home() {
 
         <button
           style={btn}
-          onClick={() => navigate("/add-question")}
+          onClick={() => navigate("/quiz")}
         >
-          Add Question
+          Play a Quiz
         </button>
+
+        <button
+          style={btn}
+          onClick={() => navigate("/leaderboard")}
+        >
+          Leaderboard
+        </button>
+
+        {isAdmin(user) && (
+          <button
+            style={btn}
+            onClick={() => navigate("/add-question")}
+          >
+            Add Question
+          </button>
+        )}
 
       </div>
 
